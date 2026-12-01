@@ -15,8 +15,8 @@ import { buildUnsubscribeUrl } from "@/lib/server/unsubscribe-token";
 
 /** O Resend aceita 2 envios por segundo por padrão; 600 ms entre envios fica abaixo disso. */
 const SEND_SPACING_MS = 600;
-/** Limite por execução, para caber no tempo da requisição. O que sobrar sai na nova tentativa do Scheduler. */
-export const MAX_SENDS_PER_RUN = 300;
+/** Tempo para enviar numa execução (a função do Vercel tem 60 s). O que sobrar sai na execução seguinte do dia. */
+export const DEFAULT_TIME_BUDGET_MS = 45_000;
 
 export type JobSummary = {
   dryRun: boolean;
@@ -126,7 +126,9 @@ export async function runReminderJob(opts: {
   now?: Date;
   dryRun?: boolean;
   config?: ReminderConfig;
+  budgetMs?: number;
 }): Promise<JobSummary> {
+  const deadline = Date.now() + (opts.budgetMs ?? DEFAULT_TIME_BUDGET_MS);
   const now = opts.now ?? new Date();
   const dryRun = !!opts.dryRun;
   const summary: JobSummary = { dryRun, accounts: 0, candidates: 0, sent: 0, failed: 0, deferred: 0, skipped: {}, failures: [] };
@@ -143,10 +145,9 @@ export async function runReminderJob(opts: {
   if (items.length === 0) return summary;
 
   const resend = new Resend(config.resendApiKey);
-  let sentCount = 0;
 
   for (const item of items) {
-    if (sentCount >= MAX_SENDS_PER_RUN) {
+    if (Date.now() > deadline) {
       summary.deferred++;
       continue;
     }
@@ -199,7 +200,6 @@ export async function runReminderJob(opts: {
 
       if (!delivered) throw new Error(lastError || "falha desconhecida no Resend");
       summary.sent++;
-      sentCount++;
       await sleep(SEND_SPACING_MS);
     } catch (e: any) {
       summary.failed++;

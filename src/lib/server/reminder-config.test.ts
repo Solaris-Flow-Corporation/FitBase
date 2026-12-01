@@ -18,6 +18,13 @@ test("falta de variável ou valor de exemplo bloqueia o envio", () => {
   assert.throws(() => getReminderConfig({ ...ok, UNSUBSCRIBE_SECRET: "curto" }), /16/);
 });
 
+test("sem APP_URL, usa o endereço de produção do Vercel", () => {
+  const { APP_URL: _omit, ...semUrl } = ok;
+  assert.equal(getReminderConfig({ ...semUrl, VERCEL_PROJECT_PRODUCTION_URL: "fitbase.vercel.app" }).appUrl, "https://fitbase.vercel.app");
+  assert.equal(getReminderConfig({ ...ok, VERCEL_PROJECT_PRODUCTION_URL: "outro.vercel.app" }).appUrl, "https://app.exemplo.com");
+  assert.throws(() => getReminderConfig(semUrl), /APP_URL/);
+});
+
 test("nome do remetente é seguro", () => {
   assert.equal(senderName('Academia "Força", Ltda <x>'), "Academia Força Ltda x");
   assert.equal(senderName("  "), "FitBase");
