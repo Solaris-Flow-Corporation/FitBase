@@ -1,0 +1,36 @@
+# Atualiza o package-lock.json depois de mudar dependências no package.json.
+# Roda sozinho quando esta branch recebe um push, faz o commit do lock na própria branch
+# e confere que `npm ci` (o que o App Hosting usa) aceita o resultado. Pode ser apagado depois de mesclar.
+name: Atualizar package-lock.json
+
+on:
+  push:
+    branches:
+      - claude/atualizar-lockfile
+
+permissions:
+  contents: write
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Atualizar o lock
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Conferir que o npm ci aceita o lock
+        run: npm ci --ignore-scripts --dry-run
+      - name: Testes
+        run: npm test
+      - name: Commit do lock
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then echo "Lock já estava em dia."; else
+            git commit -m "Atualiza package-lock.json (firebase-admin e resend)"
+            git push
+          fi
