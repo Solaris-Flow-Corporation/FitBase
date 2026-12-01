@@ -5,3 +5,32 @@ runConfig:
   # Increase this value if you'd like to automatically spin up
   # more instances in response to increased traffic.
   maxInstances: 1
+
+# Avisos de vencimento por e-mail (docs/avisos-por-email.md).
+# ATENÇÃO: crie os 3 segredos ANTES de publicar esta configuração
+# (firebase apphosting:secrets:set <nome>), senão o rollout falha.
+env:
+  # Endereço público do app, usado nos links de descadastro. Troque pelo seu.
+  - variable: APP_URL
+    value: https://SEU-APP.web.app
+    availability:
+      - RUNTIME
+  # Endereço do remetente, num domínio verificado no Resend. O nome mostrado é o da academia.
+  - variable: EMAIL_FROM_ADDRESS
+    value: avisos@SEU-DOMINIO.com.br
+    availability:
+      - RUNTIME
+  - variable: RESEND_API_KEY
+    secret: resend-api-key
+    availability:
+      - RUNTIME
+  # Protege a rota que o Cloud Scheduler chama.
+  - variable: CRON_SECRET
+    secret: cron-secret
+    availability:
+      - RUNTIME
+  # Assina os links de descadastro (qualquer texto aleatório longo, 32+ caracteres).
+  - variable: UNSUBSCRIBE_SECRET
+    secret: unsubscribe-secret
+    availability:
+      - RUNTIME
