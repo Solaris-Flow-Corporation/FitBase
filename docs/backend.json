@@ -9,7 +9,18 @@
         "userId": { "type": "string" },
         "name": { "type": "string" },
         "phone": { "type": "string" },
-        "email": { "type": "string" },
+        "email": { "type": "string", "description": "Opcional. Usado nos avisos de vencimento por e-mail." },
+        "emailOptOut": { "type": "boolean", "description": "O aluno pediu para não receber avisos por e-mail (link de descadastro)." },
+        "emailReminders": {
+          "type": "object",
+          "description": "Avisos já enviados para o vencimento atual. Se expiryDate mudar, os avisos valem de novo.",
+          "properties": {
+            "forExpiry": { "type": "string", "description": "expiryDate a que os avisos se referem." },
+            "d7": { "type": "string", "format": "date-time" },
+            "d3": { "type": "string", "format": "date-time" },
+            "d0": { "type": "string", "format": "date-time" }
+          }
+        },
         "plan": { "type": "string", "enum": ["mensal", "trimestral", "anual"] },
         "status": { "type": "string", "enum": ["ativo", "vencido"] },
         "joinedAt": { "type": "string", "format": "date-time" },

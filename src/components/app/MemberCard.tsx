@@ -7,6 +7,7 @@ import { useFirestore } from "@/firebase";
 import { deleteDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { useToast } from "@/hooks/use-toast";
 import { RenewPlanModal } from "@/components/RenewPlanModal";
+import { MemberEmailModal } from "@/components/MemberEmailModal";
 import { useDismiss } from "./useDismiss";
 import { getPlanPrice, getRenewalDates } from "@/lib/member-utils";
 import { describeDue } from "@/lib/member-due";
@@ -38,6 +39,7 @@ export function MemberCard({ member, userId, monthlyFee, gymName }: Props) {
   const [busy, setBusy] = useState<Method | null>(null);
   const [pending, setPending] = useState<Method | null>(null);
   const [renewOpen, setRenewOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
 
   const expired = member.status === "vencido";
   // Selo vale enquanto o plano está em dia e o último pagamento foi registrado pelo sistema.
@@ -142,7 +144,7 @@ export function MemberCard({ member, userId, monthlyFee, gymName }: Props) {
         <span key={chip.label} className={`lp-chip lp-chip--${chip.tone} lp-swap`}>
           {chip.label}
         </span>
-        <MemberMenu member={member} userId={userId} gymName={gymName} onOtherPlan={() => setRenewOpen(true)} />
+        <MemberMenu member={member} userId={userId} gymName={gymName} onOtherPlan={() => setRenewOpen(true)} onEmail={() => setEmailOpen(true)} />
       </div>
 
       <p className="ap-contact">
@@ -168,6 +170,17 @@ export function MemberCard({ member, userId, monthlyFee, gymName }: Props) {
           <span>Sem telefone</span>
         )}
       </p>
+
+      {member.email && (
+        <p className="ap-email">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <path d="m3 7 9 6 9-6" />
+          </svg>
+          <span title={member.email}>{member.email}</span>
+          {member.emailOptOut && <span className="ap-email-off">Não recebe avisos</span>}
+        </p>
+      )}
 
       <div className="lp-pay-total">
         <span>Valor</span>
@@ -227,12 +240,13 @@ export function MemberCard({ member, userId, monthlyFee, gymName }: Props) {
         {isPaid ? `Pagamento de ${member.name} registrado no ${METHOD_LABEL[paid!]}.` : ""}
       </span>
 
+      <MemberEmailModal isOpen={emailOpen} onClose={() => setEmailOpen(false)} userId={userId} member={member} />
       <RenewPlanModal isOpen={renewOpen} onClose={() => setRenewOpen(false)} member={member} defaultAmount={monthlyFee} />
     </li>
   );
 }
 
-function MemberMenu({ member, userId, gymName, onOtherPlan }: { member: any; userId: string; gymName: string; onOtherPlan: () => void }) {
+function MemberMenu({ member, userId, gymName, onOtherPlan, onEmail }: { member: any; userId: string; gymName: string; onOtherPlan: () => void; onEmail: () => void }) {
   const db = useFirestore();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
@@ -320,6 +334,17 @@ function MemberMenu({ member, userId, gymName, onOtherPlan }: { member: any; use
               </button>
               <button type="button" role="menuitem" className="ap-menu-item" onClick={handleWhatsAppReminder}>
                 <WhatsAppIcon size={16} /> Cobrar no WhatsApp
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ap-menu-item"
+                onClick={() => {
+                  close();
+                  onEmail();
+                }}
+              >
+                {member.email ? "Editar e-mail" : "Adicionar e-mail"}
               </button>
               <div className="ap-menu-sep" />
               <button type="button" role="menuitem" className="ap-menu-item ap-menu-item--bad" onClick={() => setConfirmingDelete(true)}>
