@@ -6,6 +6,7 @@ import { runReminderJob } from "@/lib/server/reminder-job";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const sha = (s: string) => createHash("sha256").update(s).digest();
 
@@ -17,11 +18,12 @@ function authorized(req: Request, secret: string): boolean {
 }
 
 /**
- * Chamada diariamente pelo Cloud Scheduler: POST com `Authorization: Bearer <CRON_SECRET>`.
- * `?dryRun=1` só lista quem receberia aviso, sem enviar nem marcar nada.
- * Responde 500 se algum envio falhou ou sobrou para depois, para o Scheduler tentar de novo.
+ * Chamada pelo Vercel Cron (GET, com `Authorization: Bearer <CRON_SECRET>` enviado pelo próprio Vercel).
+ * POST também funciona, para testes. `?dryRun=1` só lista quem receberia aviso, sem enviar nem marcar nada.
+ * Responde 500 se algum envio falhou ou sobrou para depois; o Vercel não repete, mas o vercel.json
+ * agenda uma segunda execução no mesmo dia, e as marcas no aluno impedem aviso em dobro.
  */
-export async function POST(req: Request) {
+async function handle(req: Request) {
   const secret = (process.env.CRON_SECRET ?? "").trim();
   if (!secret) return NextResponse.json({ error: "CRON_SECRET não configurado." }, { status: 503 });
   if (!authorized(req, secret)) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
@@ -38,3 +40,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: String(e?.message ?? e).slice(0, 300) }, { status: 500 });
   }
 }
+
+export const GET = handle;
+export const POST = handle;

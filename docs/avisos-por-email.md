@@ -1,48 +1,45 @@
-# Avisos de vencimento por e-mail
+# Avisos de vencimento por e-mail (Vercel)
 
 Todo dia, o FitBase envia ao aluno (que tem e-mail cadastrado) um aviso **7 dias antes**, **3 dias antes** e **no dia** do vencimento do plano. É um extra: o botão Cobrar/Lembrar pelo WhatsApp continua igual.
 
 ## Como funciona
 
-- O Cloud Scheduler chama `POST /api/cron/expiry-reminders` uma vez por dia, com `Authorization: Bearer <CRON_SECRET>`.
+- O **Vercel Cron** (definido no `vercel.json`) chama `/api/cron/expiry-reminders` duas vezes por dia: por volta das 08h e das 13h de Fortaleza (11h e 16h UTC; no plano Hobby o Vercel escolhe qualquer minuto dentro dessa hora). O Vercel envia sozinho o `CRON_SECRET` no cabeçalho `Authorization`.
 - A rota lê os alunos de todas as contas (firebase-admin), calcula os dias até o vencimento **no fuso America/Fortaleza** e envia pelo Resend.
-- Cada aviso enviado é marcado no aluno (`emailReminders: { forExpiry, d7, d3, d0 }`). A marca é gravada **antes** do envio, então duas execuções ao mesmo tempo nunca enviam duas vezes. Se o envio falha, a marca é desfeita para a nova tentativa.
+- Cada aviso enviado é marcado no aluno (`emailReminders: { forExpiry, d7, d3, d0 }`). A marca é gravada **antes** do envio, então execuções repetidas ou ao mesmo tempo nunca enviam duas vezes. Se o envio falha, a marca é desfeita.
+- **Por que duas execuções por dia:** o Vercel não repete uma chamada que falhou nem garante a entrega. A segunda execução refaz o que ficou pendente (falha de envio, tempo esgotado) sem duplicar nada.
 - A marca vale para um vencimento (`forExpiry`). Renovou? O vencimento muda e os três avisos valem de novo, sem mexer nas telas de renovação.
 - Não recebem aviso: aluno sem e-mail, com e-mail inválido, que se descadastrou (`emailOptOut: true`) ou marcado como vencido (esse é caso de cobrança).
 - Remetente: nome da academia, no endereço `EMAIL_FROM_ADDRESS`. Reply-to: e-mail da conta do dono.
 - Todo e-mail traz o link de descadastro (assinado). Abrir o link só mostra a confirmação; o descadastro acontece no botão (ou no "um clique" do programa de e-mail).
 
-Limites a saber: se o Scheduler ficar um dia inteiro sem rodar, o aviso daquele dia não sai depois (os avisos são exatamente em 7, 3 e 0 dias). Se um envio falhar ou passar do limite de 300 por execução, a rota responde 500 e o Scheduler tenta de novo.
+Limites a saber: cada execução tem 60 s e envia cerca de 1 e-mail a cada 0,6 s (limite do Resend); o que não couber sai na execução seguinte. Se o Vercel falhar nas duas execuções de um dia, os avisos daquele dia não saem depois (eles são exatamente em 7, 3 e 0 dias). Cron só roda no deploy de **produção**.
 
 ## Configuração (nesta ordem)
 
-1. **Resend**: crie a conta, verifique o domínio do remetente (registros DNS que o Resend mostra: SPF e DKIM) e crie uma chave de API.
-2. **Segredos** (antes de publicar, senão o rollout falha):
+1. **Resend**: crie a conta, verifique o domínio do remetente (os registros DNS que o Resend mostra: SPF e DKIM) e crie uma chave de API.
+2. **Chave do Firebase** (para o servidor ler os alunos): no Firebase Console, Configurações do projeto → Contas de serviço → **Gerar nova chave privada**. Vai baixar um arquivo `.json`; guarde, não coloque no GitHub.
+3. **Variáveis no Vercel** (Project → Settings → Environment Variables, ambiente Production). Marque como *Sensitive* as que são segredos:
+
+   | Variável | Valor |
+   | --- | --- |
+   | `RESEND_API_KEY` | chave de API do Resend (segredo) |
+   | `EMAIL_FROM_ADDRESS` | endereço no seu domínio, ex.: `avisos@seudominio.com.br` |
+   | `CRON_SECRET` | texto aleatório só com letras e números, 32+ caracteres (segredo) |
+   | `UNSUBSCRIBE_SECRET` | outro texto aleatório, 32+ caracteres (segredo). Trocar depois invalida os links de e-mails já enviados |
+   | `FIREBASE_SERVICE_ACCOUNT_KEY` | todo o conteúdo do arquivo `.json` da etapa 2 (segredo) |
+   | `APP_URL` | opcional: só se usar domínio próprio no app (`https://app.seudominio.com.br`). Sem ela vale o endereço de produção do Vercel |
+
+   Texto aleatório sem terminal: use um gerador de senhas e desmarque símbolos.
+4. **Faça um novo deploy** (Deployments → Redeploy): as variáveis só valem em deploys novos.
+5. **Teste sem enviar** (lista quem receberia aviso hoje, sem enviar e sem marcar nada):
    ```bash
-   firebase apphosting:secrets:set resend-api-key
-   firebase apphosting:secrets:set cron-secret          # texto aleatório longo
-   firebase apphosting:secrets:set unsubscribe-secret   # texto aleatório longo, 32+ caracteres
-   ```
-   Gerar um texto aleatório: `openssl rand -base64 32`. Trocar o `unsubscribe-secret` invalida os links de e-mails já enviados.
-3. **apphosting.yaml**: troque `APP_URL` (endereço público do app) e `EMAIL_FROM_ADDRESS` (ex.: `avisos@seudominio.com.br`). Enquanto tiverem o texto `SEU-...`, nada é enviado.
-4. **Publique** o app.
-5. **Teste sem enviar**: lista quem receberia aviso hoje, sem enviar e sem marcar nada.
-   ```bash
-   curl -X POST "https://SEU-APP.web.app/api/cron/expiry-reminders?dryRun=1" \
+   curl "https://SEU-APP.vercel.app/api/cron/expiry-reminders?dryRun=1" \
      -H "Authorization: Bearer SEU_CRON_SECRET"
    ```
-6. **Cloud Scheduler** (todo dia às 08h de Fortaleza, com nova tentativa se a rota responder erro):
-   ```bash
-   gcloud scheduler jobs create http avisos-vencimento-fitbase \
-     --project studio-3911788033-fbe51 --location us-central1 \
-     --schedule "0 8 * * *" --time-zone "America/Fortaleza" \
-     --uri "https://SEU-APP.web.app/api/cron/expiry-reminders" \
-     --http-method POST \
-     --headers "Authorization=Bearer SEU_CRON_SECRET" \
-     --max-retry-attempts 3 --min-backoff 5m
-   ```
+6. Acompanhe em Project → Schedules → Cron Jobs → *View Logs*. A resposta traz `sent`, `failed`, `deferred` e os motivos de quem foi pulado.
 
 ## Desenvolvimento
 
 - `npm test` roda os testes (precisa de Node 22.6 ou mais novo).
-- Para rodar a rota localmente: `gcloud auth application-default login` e as variáveis do `apphosting.yaml` no ambiente.
+- Para rodar a rota localmente, coloque as variáveis da tabela num `.env.local` e chame `http://localhost:9002/api/cron/expiry-reminders?dryRun=1` com o cabeçalho `Authorization`.

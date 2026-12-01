@@ -23,7 +23,11 @@ export function getReminderConfig(env: Record<string, string | undefined> = proc
 
   const resendApiKey = need("RESEND_API_KEY");
   const fromAddress = need("EMAIL_FROM_ADDRESS").toLowerCase();
-  const appUrl = need("APP_URL").replace(/\/+$/, "");
+  // No Vercel, se APP_URL não for definida, vale o endereço de produção do projeto.
+  const vercelHost = (env.VERCEL_PROJECT_PRODUCTION_URL ?? "").trim();
+  const appUrlRaw = (env.APP_URL ?? "").trim() || (vercelHost ? `https://${vercelHost}` : "");
+  if (!appUrlRaw || PLACEHOLDER.test(appUrlRaw)) missing.push("APP_URL");
+  const appUrl = appUrlRaw.replace(/\/+$/, "");
   const unsubscribeSecret = need("UNSUBSCRIBE_SECRET");
 
   if (missing.length) throw new Error(`Configuração incompleta: ${missing.join(", ")}.`);
