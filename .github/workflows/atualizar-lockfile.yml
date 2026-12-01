@@ -24,7 +24,6 @@ jobs:
         run: npm install --package-lock-only --ignore-scripts
       - name: Conferir que o jose não é a versão 6 (só módulo ES, quebra o firebase-admin no servidor)
         run: |
-          npm ls firebase-admin jwks-rsa jose
           node -e 'const l=require("./package-lock.json").packages;const v=k=>l[k]&&l[k].version;const jose=Object.entries(l).filter(([k])=>k.endsWith("/jose")).map(([k,x])=>k+"@"+x.version);console.log("firebase-admin",v("node_modules/firebase-admin"),"| jwks-rsa",v("node_modules/jwks-rsa"),"|",jose.join(", "));if(jose.some(j=>parseInt(j.split("@").pop(),10)>=6)){console.error("jose 6 ainda no lock");process.exit(1)}'
       - name: Conferir que o npm ci aceita o lock
         run: npm ci --ignore-scripts --dry-run
