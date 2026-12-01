@@ -829,6 +829,18 @@
   font-weight: 600;
 }
 
+.ap-field-hint {
+  margin: 7px 0 0;
+  color: var(--lp-ink-2);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.ap-optional {
+  color: var(--lp-ink-2);
+  font-weight: 500;
+}
+
 .ap-fieldset {
   min-width: 0;
   margin: 0;
@@ -1772,4 +1784,37 @@
   gap: 10px;
   margin-top: auto;
   padding-top: 24px;
+}
+
+/* e-mail do aluno no cartão */
+.ap-email {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -6px 0 12px;
+  min-width: 0;
+  font-size: 0.84rem;
+  color: var(--lp-ink-2);
+}
+
+.ap-email span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ap-email svg {
+  flex: none;
+  color: var(--lp-teal);
+}
+
+.ap-email-off {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--lp-warn);
+  background: var(--lp-warn-bg);
 }

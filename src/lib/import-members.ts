@@ -2,17 +2,22 @@ import { addDays } from "date-fns";
 import type { Plan } from "@/lib/member-utils";
 import { getEffectiveStatus } from "@/lib/member-utils";
 import { normalizeText } from "@/lib/format";
+import { cleanEmail, extractEmailFromText, isValidEmail } from "@/lib/email";
 
 export const MAX_IMPORT_ROWS = 500;
 
 /** O que foi lido da planilha, antes de qualquer correção. */
-export type RawStudent = { name?: string; phone?: string; plan?: string; expiry?: string };
+export type RawStudent = { name?: string; phone?: string; email?: string; plan?: string; expiry?: string };
 
 export type ImportRow = {
   id: number;
   include: boolean;
   name: string;
   phone: string; // "(85) 99999-1111" ou ""
+  /** E-mail válido em minúsculas, ou "". */
+  email: string;
+  /** A planilha trazia um e-mail, mas ele não parece válido (foi descartado). */
+  emailInvalid: boolean;
   plan: Plan;
   expiry: string; // "aaaa-mm-dd" ou ""
   /** Dígitos do telefone sem DDD (8 ou 9 dígitos): aguardam o DDD padrão. */
@@ -75,6 +80,7 @@ const slug = (s: string) => normalizeText(s).replace(/[^a-z0-9]/g, "");
 const HEADERS = {
   name: ["nome", "nomecompleto", "aluno", "aluna", "cliente", "nomedoaluno"],
   phone: ["telefone", "celular", "whatsapp", "whats", "zap", "fone", "contato", "tel", "numero"],
+  email: ["email", "emaildoaluno", "emailaluno", "correioeletronico", "mail"],
   plan: ["plano", "tipodeplano", "tipo"],
   expiry: ["vencimento", "validade", "venc", "vence", "datavencimento", "datadevencimento", "pagoate", "proximopagamento", "venceem"],
 } as const;
@@ -171,7 +177,9 @@ export function cleanName(raw: string | undefined): string {
 
 const PHONE_IN_TEXT = /(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?9?\d{4}[-\s.]?\d{4}/;
 
-function lineToStudent(line: string): RawStudent | null {
+function lineToStudent(rawLine: string): RawStudent | null {
+  // O e-mail sai primeiro: ele pode ter números que parecem telefone ou data.
+  const { email, rest: line } = extractEmailFromText(rawLine);
   const m = PHONE_IN_TEXT.exec(line);
   const phone = m ? m[0] : "";
   const rest = (m ? line.replace(m[0], " ") : line).replace(/[-–—:;,|]+/g, " ").replace(/\s+/g, " ").trim();
@@ -181,8 +189,8 @@ function lineToStudent(line: string): RawStudent | null {
   if (dateM) name = name.replace(/\b(?:pago|paga|vence|vencimento|venc|validade|até|ate|dia|em)\b/gi, " ").replace(/\s+/g, " ").trim();
   if (!/[A-Za-zÀ-ÿ]{2}/.test(name)) return null;
   // Linha longa sem telefone nem data é anotação do caderno, não aluno.
-  if (!m && !dateM && name.split(" ").length > 4) return null;
-  return { name, phone, expiry: dateM?.[0] };
+  if (!m && !dateM && !email && name.split(" ").length > 4) return null;
+  return { name, phone, email, expiry: dateM?.[0] };
 }
 
 /** Descobre as colunas pelo cabeçalho; sem cabeçalho, pelo conteúdo. */
@@ -211,14 +219,15 @@ export function tableToStudents(table: string[][], now: Date = new Date()): RawS
     const share = (vals: string[], test: (v: string) => boolean) =>
       vals.filter(Boolean).length ? vals.filter((v) => v && test(v)).length / vals.filter(Boolean).length : 0;
     const used = new Set<number>();
-    for (let i = 0; i < width; i++) if (share(col(i), (v) => splitPhone(v).digits !== "" || splitPhone(v).pending !== "") > 0.6 && map.phone === undefined) { map.phone = i; used.add(i); }
+    for (let i = 0; i < width; i++) if (share(col(i), (v) => v.includes("@") && isValidEmail(v)) > 0.6 && map.email === undefined) { map.email = i; used.add(i); }
+    for (let i = 0; i < width; i++) if (!used.has(i) && share(col(i), (v) => splitPhone(v).digits !== "" || splitPhone(v).pending !== "") > 0.6 && map.phone === undefined) { map.phone = i; used.add(i); }
     for (let i = 0; i < width; i++) if (!used.has(i) && share(col(i), (v) => parseDate(v, now) !== "") > 0.6 && map.expiry === undefined) { map.expiry = i; used.add(i); }
     for (let i = 0; i < width; i++) if (!used.has(i) && share(col(i), (v) => /^[A-Za-zÀ-ÿ' .]{3,}$/.test(v)) > 0.6 && map.name === undefined) { map.name = i; used.add(i); }
     for (let i = 0; i < width; i++) if (!used.has(i) && map.plan === undefined && share(col(i), (v) => /mensal|trimestral|anual/i.test(v)) > 0.5) { map.plan = i; used.add(i); }
   }
 
   const get = (r: string[], f: Field) => (map[f] === undefined ? undefined : String(r[map[f]!] ?? "").trim());
-  return data.map((r) => ({ name: get(r, "name"), phone: get(r, "phone"), plan: get(r, "plan"), expiry: get(r, "expiry") }));
+  return data.map((r) => ({ name: get(r, "name"), phone: get(r, "phone"), email: get(r, "email"), plan: get(r, "plan"), expiry: get(r, "expiry") }));
 }
 
 /* ------------------------------------------------------------------ */
@@ -263,6 +272,8 @@ export function buildRows(
     const filled = digits || (pending && ddd.length === 2 ? ddd + pending : "");
     const phoneDigits = filled;
     const key = normalizeText(name);
+    const rawEmail = (s.email ?? "").trim();
+    const email = cleanEmail(rawEmail);
     const duplicate = (!!phoneDigits && seenPhones.has(phoneDigits)) || (!!key && seenNames.has(key));
     if (phoneDigits) seenPhones.add(phoneDigits);
     if (key) seenNames.add(key);
@@ -271,6 +282,8 @@ export function buildRows(
       include: name.length >= 2 && !duplicate,
       name,
       phone: phoneDigits ? formatPhone(phoneDigits) : "",
+      email,
+      emailInvalid: !!rawEmail && !email,
       plan: parsePlan(s.plan),
       expiry: parseDate(s.expiry, now),
       pendingDigits: digits ? "" : pending,
@@ -295,6 +308,7 @@ export function rowIssues(r: ImportRow): { bad: string[]; warn: string[] } {
   const d = digitsOf(r.phone);
   if (!d) warn.push(r.pendingDigits ? "Falta o DDD" : "Sem telefone");
   else if (d.length < 10) warn.push("Telefone incompleto");
+  if (r.emailInvalid || (r.email.trim() && !isValidEmail(r.email))) warn.push("E-mail inválido, não será salvo");
   return { bad, warn };
 }
 
@@ -312,6 +326,7 @@ export function rowToMember(r: ImportRow, mode: NoExpiryMode, now: Date = new Da
   return {
     name: r.name.trim(),
     phone: digitsOf(r.phone).length >= 10 ? r.phone : "",
+    ...(cleanEmail(r.email) ? { email: cleanEmail(r.email) } : {}),
     plan: r.plan,
     status,
     joinedAt: now.toISOString(),
@@ -321,4 +336,4 @@ export function rowToMember(r: ImportRow, mode: NoExpiryMode, now: Date = new Da
 
 /** Modelo de planilha para o dono preencher. */
 export const TEMPLATE_CSV =
-  "nome;telefone;plano;vencimento\r\nMaria Souza;(82) 99999-1111;mensal;15/12/2026\r\nJoão Pereira;(82) 98888-2222;trimestral;02/01/2027\r\n";
+  "nome;telefone;email;plano;vencimento\r\nMaria Souza;(82) 99999-1111;maria@exemplo.com;mensal;15/12/2026\r\nJoão Pereira;(82) 98888-2222;;trimestral;02/01/2027\r\n";

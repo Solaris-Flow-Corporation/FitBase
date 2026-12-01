@@ -247,6 +247,7 @@ export function ImportMembersModal({ isOpen, onClose, existing }: Props) {
               )}
               <ul className="ap-imp-tips">
                 <li>Serve qualquer planilha com nome e telefone. Vencimento e plano são opcionais.</li>
+                <li>Coluna de e-mail é opcional. Importe só e-mails de alunos que concordaram em receber avisos do plano; todo e-mail traz um link para parar de receber.</li>
                 <li>Só tem o caderno? Digite os nomes numa planilha ou use o modelo abaixo.</li>
               </ul>
               <button type="button" className="lp-link-btn" onClick={downloadTemplate}>
@@ -303,6 +304,16 @@ export function ImportMembersModal({ isOpen, onClose, existing }: Props) {
                           disabled={step === "saving"}
                           aria-invalid={bad.length > 0 || undefined}
                           onChange={(e) => patch(r.id, { name: e.target.value })}
+                        />
+                        <input
+                          className="ap-input ap-imp-email"
+                          type="email"
+                          inputMode="email"
+                          aria-label={`E-mail de ${r.name || "aluno"} (opcional)`}
+                          placeholder="E-mail (opcional)"
+                          value={r.email}
+                          disabled={step === "saving"}
+                          onChange={(e) => patch(r.id, { email: e.target.value, emailInvalid: false })}
                         />
                         <div className="ap-imp-sub">
                           <input

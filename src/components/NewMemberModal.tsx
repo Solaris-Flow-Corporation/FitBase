@@ -7,6 +7,7 @@ import { useUser, useFirestore } from "@/firebase";
 import { useToast } from "@/hooks/use-toast";
 import { addPlanPeriod, getPlanPrice } from "@/lib/member-utils";
 import { formatBRL } from "@/lib/format";
+import { cleanEmail, isValidEmail } from "@/lib/email";
 import "@/components/landing/landing.css";
 import "@/components/app/app.css";
 
@@ -57,6 +58,7 @@ export function NewMemberModal({ isOpen, onClose, monthlyFee }: NewMemberModalPr
   const hasFee = monthlyFee > 0;
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [plan, setPlan] = useState<Plan>("mensal");
   const [pay, setPay] = useState<Pay>("pix");
   const [attempted, setAttempted] = useState(false);
@@ -67,6 +69,7 @@ export function NewMemberModal({ isOpen, onClose, monthlyFee }: NewMemberModalPr
     if (!isOpen) return;
     setName("");
     setPhone("");
+    setEmail("");
     setPlan("mensal");
     setPay(hasFee ? "pix" : "depois");
     setAttempted(false);
@@ -81,12 +84,16 @@ export function NewMemberModal({ isOpen, onClose, monthlyFee }: NewMemberModalPr
   const phoneDigits = phone.replace(/\D/g, "");
   const phoneError = phoneDigits.length < 10 ? "Digite o WhatsApp com DDD." : "";
 
+  // O e-mail é opcional: só é conferido se for preenchido.
+  const emailError = email.trim() && !isValidEmail(email) ? "Confira o e-mail: ele parece incompleto." : "";
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting || !user || !db) return;
     setAttempted(true);
     if (nameError) return nameRef.current?.focus();
     if (phoneError) return document.getElementById("nm-phone")?.focus();
+    if (emailError) return document.getElementById("nm-email")?.focus();
 
     setIsSubmitting(true);
     try {
@@ -101,6 +108,7 @@ export function NewMemberModal({ isOpen, onClose, monthlyFee }: NewMemberModalPr
         userId: user.uid,
         name: name.trim(),
         phone,
+        ...(cleanEmail(email) ? { email: cleanEmail(email) } : {}),
         plan,
         status: paidNow ? "ativo" : "vencido",
         joinedAt: at.toISOString(),
@@ -226,6 +234,34 @@ export function NewMemberModal({ isOpen, onClose, monthlyFee }: NewMemberModalPr
                     {phoneError}
                   </p>
                 )}
+              </div>
+
+              <div>
+                <label className="ap-label" htmlFor="nm-email">
+                  E-mail <span className="ap-optional">(opcional)</span>
+                </label>
+                <input
+                  id="nm-email"
+                  className="ap-input"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  placeholder="aluno@exemplo.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={isSubmitting}
+                  aria-invalid={attempted && !!emailError}
+                  aria-describedby={attempted && emailError ? "nm-email-err nm-email-lgpd" : "nm-email-lgpd"}
+                />
+                {attempted && emailError && (
+                  <p className="ap-field-error" id="nm-email-err" role="alert">
+                    {emailError}
+                  </p>
+                )}
+                <p className="ap-field-hint" id="nm-email-lgpd">
+                  Use só se o aluno concordou em receber avisos do plano por e-mail. Todo e-mail traz um link para ele parar de receber, e você pode apagar o endereço quando quiser.
+                </p>
               </div>
 
               <fieldset className="ap-fieldset" disabled={isSubmitting}>
