@@ -43,3 +43,12 @@ Limites a saber: cada execução tem 60 s e envia cerca de 1 e-mail a cada 0,6 s
 
 - `npm test` roda os testes (precisa de Node 22.6 ou mais novo).
 - Para rodar a rota localmente, coloque as variáveis da tabela num `.env.local` e chame `http://localhost:9002/api/cron/expiry-reminders?dryRun=1` com o cabeçalho `Authorization`.
+
+## E-mail de "Esqueci a senha"
+
+Sai pelo Resend, com o mesmo remetente (`EMAIL_FROM_ADDRESS`, nome "FitBase"), pela rota `POST /api/auth/password-reset`. O servidor gera o link de redefinição do Firebase e envia no e-mail do FitBase. Usa as mesmas variáveis `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS` e `FIREBASE_SERVICE_ACCOUNT_KEY`.
+
+- Sempre responde igual, exista a conta ou não, para não revelar quem tem cadastro.
+- Limite de 3 pedidos por hora por e-mail e 10 por hora por rede (guardado na coleção `passwordResets`, que só o servidor acessa).
+- Se o envio pelo Resend falhar, a tela usa o e-mail padrão do Firebase para o link chegar do mesmo jeito.
+- A página onde a pessoa digita a nova senha continua sendo a do Firebase (endereço `...firebaseapp.com`).
