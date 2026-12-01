@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { LoadingScreen } from "@/components/app/LoadingScreen";
+import { PlainPageSkeleton } from "@/components/app/Skeletons";
 
 export default function HomePage() {
   const router = useRouter();
@@ -11,5 +11,5 @@ export default function HomePage() {
     router.replace("/app");
   }, [router]);
 
-  return <LoadingScreen message="Abrindo o FitBase" />;
+  return <PlainPageSkeleton />;
 }

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useUser, useFirestore, useDoc, useMemoFirebase, useCollection } from "@/firebase";
 import { useRouter, useParams } from "next/navigation";
 import Header from "@/components/Header";
-import { LoadingScreen } from "@/components/app/LoadingScreen";
+import { GenericPageSkeleton } from "@/components/app/Skeletons";
 import { 
   ArrowLeft, 
   UserCircle, 
@@ -61,7 +61,7 @@ export default function AnamnesisPage() {
   const { data: payments, isLoading: isPaymentsLoading } = useCollection(paymentsQuery);
 
   if (isUserLoading || isMemberLoading) {
-    return <LoadingScreen message="Abrindo a ficha" />;
+    return <GenericPageSkeleton title="Ficha do aluno" />;
   }
 
   if (!member) {
