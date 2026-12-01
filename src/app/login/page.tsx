@@ -126,6 +126,7 @@ export default function LoginPage() {
       if (res.status === 400) throw { code: "auth/invalid-email" };
       if (res.status === 429) throw { code: "auth/too-many-requests" };
       if (!res.ok) {
+        console.warn("[FitBase] /api/auth/password-reset respondeu", res.status, "- usando o e-mail padrão do Firebase");
         // O envio pelo domínio do FitBase falhou (ex.: Resend fora do ar): o e-mail padrão do Firebase garante que o link chegue.
         await sendPasswordResetEmail(auth, email.trim());
       }
