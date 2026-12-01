@@ -21,8 +21,8 @@ export type ReminderEmailInput = {
 export type RenderedEmail = { subject: string; html: string; text: string };
 
 // Cores do app (landing.css).
-const C = { bg: "#f2f7f6", card: "#ffffff", ink: "#0c2b30", ink2: "#46626a", line: "#cfe0de", teal: "#0e7c86", lime: "#8cc63f", limeInk: "#16300a", tint: "#e3f0ee" };
-const FONT = "Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+export const C = { bg: "#f2f7f6", card: "#ffffff", ink: "#0c2b30", ink2: "#46626a", line: "#cfe0de", teal: "#0e7c86", lime: "#8cc63f", limeInk: "#16300a", tint: "#e3f0ee" };
+export const FONT = "Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");

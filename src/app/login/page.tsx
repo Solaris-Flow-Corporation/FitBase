@@ -118,10 +118,20 @@ export default function LoginPage() {
 
     setIsSendingReset(true);
     try {
-      await sendPasswordResetEmail(auth, email.trim());
+      const res = await fetch("/api/auth/password-reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      if (res.status === 400) throw { code: "auth/invalid-email" };
+      if (res.status === 429) throw { code: "auth/too-many-requests" };
+      if (!res.ok) {
+        // O envio pelo domínio do FitBase falhou (ex.: Resend fora do ar): o e-mail padrão do Firebase garante que o link chegue.
+        await sendPasswordResetEmail(auth, email.trim());
+      }
       setNotice(RESET_SENT_MESSAGE);
     } catch (error: any) {
-      setFormError(resetErrorMessage(error?.code));
+      setFormError(resetErrorMessage(error?.code ?? (error instanceof TypeError ? "auth/network-request-failed" : undefined)));
     } finally {
       setIsSendingReset(false);
     }

@@ -1,5 +1,7 @@
 import { isValidEmail } from "../email.ts";
 
+export type SenderConfig = { resendApiKey: string; fromAddress: string };
+
 export type ReminderConfig = {
   resendApiKey: string;
   fromAddress: string;
@@ -9,8 +11,23 @@ export type ReminderConfig = {
 
 const PLACEHOLDER = /SEU-|SEU_|EXEMPLO-AQUI/i;
 
+/** Só o necessário para enviar e-mail (chave do Resend e remetente). Usado também no e-mail de redefinir senha. */
+export function getSenderConfig(env: Record<string, string | undefined> = process.env): SenderConfig {
+  const missing: string[] = [];
+  const need = (name: string) => {
+    const v = (env[name] ?? "").trim();
+    if (!v || PLACEHOLDER.test(v)) missing.push(name);
+    return v;
+  };
+  const resendApiKey = need("RESEND_API_KEY");
+  const fromAddress = need("EMAIL_FROM_ADDRESS").toLowerCase();
+  if (missing.length) throw new Error(`Configuração incompleta: ${missing.join(", ")}.`);
+  if (!isValidEmail(fromAddress)) throw new Error("EMAIL_FROM_ADDRESS não é um e-mail válido.");
+  return { resendApiKey, fromAddress };
+}
+
 /**
- * Lê as variáveis do apphosting.yaml. Falta alguma (ou ainda está o valor de exemplo)? Lança um erro
+ * Lê as variáveis de ambiente dos avisos. Falta alguma (ou ainda está o valor de exemplo)? Lança um erro
  * que diz qual, e nada é enviado.
  */
 export function getReminderConfig(env: Record<string, string | undefined> = process.env): ReminderConfig {

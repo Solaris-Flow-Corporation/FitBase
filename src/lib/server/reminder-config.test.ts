@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatFrom, getReminderConfig, senderName } from "./reminder-config.ts";
+import { formatFrom, getReminderConfig, getSenderConfig, senderName } from "./reminder-config.ts";
 
 const ok = { RESEND_API_KEY: "re_abc", EMAIL_FROM_ADDRESS: "Avisos@Dominio.com.br", APP_URL: "https://app.exemplo.com/", UNSUBSCRIBE_SECRET: "0123456789abcdef" };
 
@@ -31,4 +31,11 @@ test("nome do remetente é seguro", () => {
   assert.equal(senderName(undefined), "FitBase");
   assert.equal(senderName("Linha\r\nBcc: x@y.com").includes("\n"), false);
   assert.equal(formatFrom("Academia Força", "avisos@d.com"), '"Academia Força" <avisos@d.com>');
+});
+
+test("getSenderConfig exige só a chave e o remetente", () => {
+  const c = getSenderConfig({ RESEND_API_KEY: "re_abc", EMAIL_FROM_ADDRESS: "Avisos@UseFitBase.online" });
+  assert.deepEqual(c, { resendApiKey: "re_abc", fromAddress: "avisos@usefitbase.online" });
+  assert.throws(() => getSenderConfig({ EMAIL_FROM_ADDRESS: "a@b.co" }), /RESEND_API_KEY/);
+  assert.throws(() => getSenderConfig({ RESEND_API_KEY: "x", EMAIL_FROM_ADDRESS: "sem-arroba" }), /válido/);
 });
