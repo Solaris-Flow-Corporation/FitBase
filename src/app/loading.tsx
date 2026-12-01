@@ -1,6 +1,6 @@
-import { LoadingScreen } from "@/components/app/LoadingScreen";
+import { PlainPageSkeleton } from "@/components/app/Skeletons";
 
-/** Mostrada pelo Next enquanto qualquer página sem loading próprio é carregada. */
+/** Mostrado pelo Next enquanto qualquer página sem loading próprio é carregada. */
 export default function Loading() {
-  return <LoadingScreen message="Carregando" />;
+  return <PlainPageSkeleton />;
 }

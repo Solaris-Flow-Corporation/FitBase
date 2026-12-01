@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { collection, query, orderBy, doc } from "firebase/firestore";
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, setDocumentNonBlocking } from "@/firebase";
 import { AppHeader } from "@/components/app/AppHeader";
-import { LoadingScreen } from "@/components/app/LoadingScreen";
+import { MembersPageSkeleton } from "@/components/app/Skeletons";
 import { MembersSkeleton } from "@/components/app/MembersSkeleton";
 import { MemberCard } from "@/components/app/MemberCard";
 import { Tour, type TourStep } from "@/components/tour/Tour";
@@ -134,7 +134,7 @@ export default function MembersPage() {
   }, [source, searchTerm, statusFilter]);
 
   if (isUserLoading || !user || isUserDocLoading) {
-    return <LoadingScreen message="Abrindo seus alunos" />;
+    return <MembersPageSkeleton />;
   }
 
   const realFee: number = userDoc?.monthlyFee || 0;

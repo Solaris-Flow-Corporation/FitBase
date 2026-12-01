@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useInView, usePrefersReducedMotion } from "./useInView";
 
-function useCountUp(target: number, run: boolean, reduced: boolean, ms = 1100) {
+export function useCountUp(target: number, run: boolean, reduced: boolean, ms = 1100) {
   const [value, setValue] = useState(0);
   useEffect(() => {
     if (!run) return;

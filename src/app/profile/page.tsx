@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useUser } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import Header from '@/components/Header';
-import { LoadingScreen } from "@/components/app/LoadingScreen";
+import { GenericPageSkeleton } from "@/components/app/Skeletons";
 import { User, Mail, ShieldCheck, Calendar, LayoutDashboard } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { format } from 'date-fns';
@@ -26,7 +26,7 @@ export default function ProfilePage() {
   }, [user, isUserLoading, router]);
 
   if (isUserLoading || !user) {
-    return <LoadingScreen message="Abrindo seu perfil" />;
+    return <GenericPageSkeleton title="Meu perfil" />;
   }
 
   return (

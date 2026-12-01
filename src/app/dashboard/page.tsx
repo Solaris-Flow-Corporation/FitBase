@@ -8,12 +8,14 @@ import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from "@
 import { setDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { useToast } from "@/hooks/use-toast";
 import { AppHeader } from "@/components/app/AppHeader";
-import { LoadingScreen } from "@/components/app/LoadingScreen";
+import { DashboardPageSkeleton } from "@/components/app/Skeletons";
+import { RecurringRevenue } from "@/components/app/RecurringRevenue";
 import { Tour, type TourStep } from "@/components/tour/Tour";
 import { MonthSummary } from "@/components/landing/MonthSummary";
 import { getEffectiveStatus } from "@/lib/member-utils";
-import { DEMO_MONTH, demoPayments } from "@/lib/tour-demo";
+import { DEMO_MONTH, DEMO_RECURRING, demoPayments } from "@/lib/tour-demo";
 import { monthRevenue } from "@/lib/dashboard-stats";
+import { computeRecurring } from "@/lib/recurring-revenue";
 import { formatBRL, initialsOf } from "@/lib/format";
 import "@/components/landing/landing.css";
 import "@/components/app/app.css";
@@ -26,7 +28,7 @@ const maskMoney = (value: string) => {
 const TOUR: TourStep[] = [
   {
     title: "O mês numa tela",
-    body: "O Painel junta o que entrou no caixa e a situação dos alunos, sem somar nada à mão. Vamos ver cada parte.",
+    body: "O Painel junta o caixa do mês e a receita recorrente do seu negócio, sem somar nada à mão. Vamos ver cada parte.",
   },
   {
     target: ".ap-dash-month .lp-month-total",
@@ -44,9 +46,19 @@ const TOUR: TourStep[] = [
     body: "Cada barra é uma semana do mês. A mais alta é a semana em que mais dinheiro entrou.",
   },
   {
+    target: ".ap-arr .ap-arr-total",
+    title: "ARR: sua receita do ano",
+    body: "É o que as mensalidades de quem está em dia rendem em 12 meses. Mostra o tamanho do seu negócio. Não é dinheiro já recebido.",
+  },
+  {
+    target: ".ap-arr .ap-arr-tiles",
+    title: "MRR, risco e retenção",
+    body: "MRR é a receita de cada mês. Em risco é o que volta ao caixa se os vencidos renovarem. Retenção é a parte dos alunos que segue em dia.",
+  },
+  {
     target: '[data-tour="fee"]',
     title: "Defina a mensalidade",
-    body: "Esse valor é usado ao registrar pagamentos e novos alunos. Se mudar o preço, salve aqui.",
+    body: "Esse valor é usado ao registrar pagamentos e novos alunos, e entra no cálculo do ARR de quem ainda não pagou pelo sistema.",
   },
   {
     target: '[data-tour="payments"]',
@@ -86,8 +98,8 @@ export default function DashboardPage() {
   );
   const userRef = useMemoFirebase(() => (user && db ? doc(db, "users", user.uid) : null), [user, db]);
 
-  const { data: members } = useCollection(membersQuery);
-  const { data: payments } = useCollection(paymentsQuery);
+  const { data: members, isLoading: isMembersLoading, error: membersError } = useCollection(membersQuery);
+  const { data: payments, isLoading: isPaymentsLoading, error: paymentsError } = useCollection(paymentsQuery);
   const { data: userDoc, isLoading: isUserDocLoading } = useDoc(userRef);
 
   useEffect(() => {
@@ -107,6 +119,9 @@ export default function DashboardPage() {
   const active = showDemo ? DEMO_MONTH.active : realActive;
   const overdue = showDemo ? DEMO_MONTH.overdue : realOverdue;
 
+  const realRecurring = useMemo(() => computeRecurring(members, payments, Number(userDoc?.monthlyFee) || 0), [members, payments, userDoc]);
+  const recurring = showDemo ? DEMO_RECURRING : realRecurring;
+
   const feeValue = parseFloat(fee.replace(/\./g, "").replace(",", ".")) || 0;
   const feeChanged = feeValue !== Number(userDoc?.monthlyFee ?? 0);
 
@@ -118,7 +133,7 @@ export default function DashboardPage() {
     setTimeout(() => setSaved(false), 1800);
   };
 
-  if (!mounted || isUserLoading) return <LoadingScreen message="Abrindo o painel" />;
+  if (!mounted || isUserLoading || !user || isUserDocLoading || (!membersError && (isMembersLoading || members == null)) || (!paymentsError && (isPaymentsLoading || payments == null))) return <DashboardPageSkeleton />;
 
   const all = showDemo ? demoList : payments ?? [];
   const list = showAll ? all : all.slice(0, 6);
@@ -144,6 +159,10 @@ export default function DashboardPage() {
 
         <section className="lp-card ap-dash-month" aria-label="Resumo do mês">
           <MonthSummary total={month.total} weeks={month.weeks} active={active} overdue={overdue} />
+        </section>
+
+        <section className="lp-card ap-dash-arr" aria-label="Receita recorrente" data-tour="arr">
+          <RecurringRevenue data={recurring} needsFee={!showDemo && recurring.mrr === 0 && (members?.length ?? 0) > 0 && !(Number(userDoc?.monthlyFee) > 0)} />
         </section>
 
         <div className="ap-dash-grid">

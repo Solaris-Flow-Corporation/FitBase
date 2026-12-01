@@ -13,6 +13,9 @@ export function demoMembers() {
 
 export const DEMO_MONTH = { total: 8640, weeks: [1480, 2210, 2050, 2900], active: 62, overdue: 7 };
 
+/** Receita recorrente de exemplo: 62 alunos em dia a R$ 120, 7 vencidos. */
+export const DEMO_RECURRING = { mrr: 7440, arr: 89280, active: 62, overdue: 7, atRisk: 840, retention: 90 };
+
 export function demoPayments() {
   const mk = (id: string, memberName: string, amount: number, ago: number, status = "pago") => ({
     id,
