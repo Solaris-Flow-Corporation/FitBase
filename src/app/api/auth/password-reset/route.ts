@@ -46,7 +46,9 @@ function errorCode(e: any): string {
  */
 export async function POST(req: Request) {
   const started = Date.now();
-  const finish = async (body: object, status: number) => {
+  // Um resultado por pedido no log do Vercel, sem e-mail nem dados de ninguém.
+  const finish = async (body: object, status: number, outcome: string) => {
+    console.log("[redefinir-senha]", outcome);
     const wait = MIN_RESPONSE_MS - (Date.now() - started);
     if (wait > 0) await sleep(wait);
     return NextResponse.json(body, { status });
@@ -58,7 +60,10 @@ export async function POST(req: Request) {
   } catch {
     /* corpo inválido cai na checagem abaixo */
   }
-  if (!isValidEmail(email)) return NextResponse.json({ error: "invalid-email" }, { status: 400 });
+  if (!isValidEmail(email)) {
+    console.log("[redefinir-senha] e-mail inválido");
+    return NextResponse.json({ error: "invalid-email" }, { status: 400 });
+  }
 
   try {
     const config = getSenderConfig();
@@ -66,13 +71,13 @@ export async function POST(req: Request) {
     // O limite conta antes de qualquer envio: serve contra quem tenta encher a caixa de alguém.
     const okEmail = await hit(`e-${sha(email)}`, LIMIT_PER_EMAIL);
     const okIp = await hit(`i-${sha(clientIp(req))}`, LIMIT_PER_IP);
-    if (!okEmail || !okIp) return await finish({ error: "too-many-requests" }, 429);
+    if (!okEmail || !okIp) return await finish({ error: "too-many-requests" }, 429, "barrado pelo limite de pedidos");
 
     let link: string;
     try {
       link = await getAdminAuth().generatePasswordResetLink(email);
     } catch (e) {
-      if (errorCode(e) === "auth/user-not-found") return await finish({ ok: true }, 200);
+      if (errorCode(e) === "auth/user-not-found") return await finish({ ok: true }, 200, "sem conta com esse e-mail: nada enviado");
       throw e;
     }
     const url = new URL(link);
@@ -88,9 +93,9 @@ export async function POST(req: Request) {
     });
     if (error) throw new Error(`Resend: ${error.name ?? "erro"} ${error.message ?? ""}`.slice(0, 200));
 
-    return await finish({ ok: true }, 200);
+    return await finish({ ok: true }, 200, "e-mail enviado pelo Resend");
   } catch (e: any) {
     console.error("[redefinir-senha] erro", errorCode(e), String(e?.message ?? e).slice(0, 200));
-    return await finish({ error: "server-error" }, 500);
+    return await finish({ error: "server-error" }, 500, "falhou (veja o erro acima)");
   }
 }
