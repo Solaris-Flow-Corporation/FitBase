@@ -1,4 +1,8 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { loadLastSummary, type LastSummary } from "@/lib/last-summary";
 
 const POINTS = [
   "Veja quem está vencido ou vence logo",
@@ -14,6 +18,11 @@ const ROWS = [
 
 /** Painel lateral do login: um recorte de como a recepção enxerga os vencimentos. */
 export function LoginPanel() {
+  // Lido depois de montar, para o servidor e o navegador começarem iguais.
+  const [last, setLast] = useState<LastSummary | null>(null);
+  useEffect(() => setLast(loadLastSummary()), []);
+  const day = last ? new Date(last.at).toLocaleDateString("pt-BR") : "";
+
   return (
     <aside className="lp-auth-panel">
       <Link href="/" className="lp-logo-link" aria-label="FitBase, página inicial">
@@ -23,6 +32,26 @@ export function LoginPanel() {
       <div className="lp-auth-panel-body">
         <h2 className="lp-auth-panel-title">Sua recepção, de onde você parou.</h2>
 
+        {last ? (
+          <div className="lp-preview" aria-label="Resumo da última visita neste aparelho">
+            <p className="lp-preview-title">{last.gym ? `${last.gym}, na última visita` : "Sua última visita"}</p>
+            <ul className="lp-prows">
+              <li className="lp-prow">
+                <span className="lp-prow-who">
+                  <strong>Alunos cadastrados</strong>
+                </span>
+                <span className="lp-pchip lp-pchip--ok">{last.total}</span>
+              </li>
+              <li className="lp-prow">
+                <span className="lp-prow-who">
+                  <strong>Alunos em dia</strong>
+                </span>
+                <span className="lp-pchip lp-pchip--ok">{last.active}</span>
+              </li>
+            </ul>
+            <p className="lp-preview-note">Atualizado em {day}, só neste aparelho</p>
+          </div>
+        ) : (
         <div className="lp-preview" role="img" aria-label="Exemplo de lista de alunos com situação do plano">
           <p className="lp-preview-title">Vencimentos da semana</p>
           <ul className="lp-prows">
@@ -39,6 +68,7 @@ export function LoginPanel() {
           </ul>
           <p className="lp-preview-note">Exemplo ilustrativo</p>
         </div>
+        )}
 
         <ul className="lp-auth-points">
           {POINTS.map((p) => (
