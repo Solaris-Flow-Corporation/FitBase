@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { collection, query, orderBy, doc, getCountFromServer } from "firebase/firestore";
+import { collection, query, orderBy, where, limit, doc, getCountFromServer } from "firebase/firestore";
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, setDocumentNonBlocking } from "@/firebase";
 import { AppHeader } from "@/components/app/AppHeader";
 import { MembersPageSkeleton } from "@/components/app/Skeletons";
@@ -20,6 +20,9 @@ import { ARCHIVE_COLLECTION, ARCHIVE_AFTER_DAYS } from "@/lib/archive-rules";
 import { normalizeText } from "@/lib/format";
 import "@/components/landing/landing.css";
 import "@/components/app/app.css";
+
+/** Quantos alunos aparecem de cada vez. Cada "Ver mais" soma mais esta quantidade. */
+const PAGE_SIZE = 15;
 
 type Filter = "todos" | "ativo" | "vencido" | "desistentes";
 
@@ -89,10 +92,21 @@ export default function MembersPage() {
     if (!isUserLoading && !user) router.replace("/login");
   }, [user, isUserLoading, router]);
 
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
+  useEffect(() => setVisibleLimit(PAGE_SIZE), [statusFilter]);
+
+  // Só uma busca ou a importação precisam da lista inteira; no dia a dia lemos no máximo 15 por vez.
+  const needsAll = (searchTerm.trim() !== "" && statusFilter !== "desistentes") || isImportOpen;
   const membersQuery = useMemoFirebase(() => {
     if (!user || !db) return null;
-    return query(collection(db, "users", user.uid, "members"), orderBy("name", "asc"));
-  }, [user, db]);
+    const col = collection(db, "users", user.uid, "members");
+    if (needsAll) return query(col, orderBy("name", "asc"));
+    if (statusFilter === "desistentes") return null;
+    const now = new Date().toISOString();
+    if (statusFilter === "ativo") return query(col, where("expiryDate", ">=", now), orderBy("expiryDate", "asc"), limit(visibleLimit));
+    if (statusFilter === "vencido") return query(col, where("expiryDate", "<", now), orderBy("expiryDate", "desc"), limit(visibleLimit));
+    return query(col, orderBy("name", "asc"), limit(visibleLimit));
+  }, [user, db, needsAll, statusFilter, visibleLimit]);
 
   const userRef = useMemoFirebase(() => {
     if (!user || !db) return null;
@@ -103,8 +117,9 @@ export default function MembersPage() {
   const isArchivedTab = statusFilter === "desistentes";
   const archivedQuery = useMemoFirebase(() => {
     if (!user || !db || !isArchivedTab) return null;
-    return query(collection(db, "users", user.uid, ARCHIVE_COLLECTION), orderBy("name", "asc"));
-  }, [user, db, isArchivedTab]);
+    const col = collection(db, "users", user.uid, ARCHIVE_COLLECTION);
+    return searchTerm.trim() ? query(col, orderBy("name", "asc")) : query(col, orderBy("name", "asc"), limit(visibleLimit));
+  }, [user, db, isArchivedTab, searchTerm.trim() !== "", visibleLimit]);
   const { data: archivedRaw, isLoading: isArchivedLoading } = useCollection(archivedQuery);
   const [archivedCount, setArchivedCount] = useState<number | null>(null);
   const archivedLen = archivedRaw?.length;
@@ -120,6 +135,25 @@ export default function MembersPage() {
   }, [user, db, archivedLen, isArchivedTab]);
 
   const { data: rawMembers, isLoading } = useCollection(membersQuery);
+
+  // Totais por contagem no servidor: custam bem menos leituras do que baixar todos os alunos.
+  const [serverCounts, setServerCounts] = useState<{ todos: number; ativo: number; vencido: number } | null>(null);
+  useEffect(() => {
+    if (!user || !db) return;
+    let cancelled = false;
+    const col = collection(db, "users", user.uid, "members");
+    const now = new Date().toISOString();
+    Promise.all([
+      getCountFromServer(col),
+      getCountFromServer(query(col, where("expiryDate", ">=", now))),
+      getCountFromServer(query(col, where("expiryDate", "<", now))),
+    ])
+      .then(([all, act, exp]) => !cancelled && setServerCounts({ todos: all.data().count, ativo: act.data().count, vencido: exp.data().count }))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user, db, rawMembers]);
   const { data: userDoc, isLoading: isUserDocLoading } = useDoc(userRef);
 
   // O status gravado só reflete a última renovação; o status real vem da data de vencimento.
@@ -135,12 +169,12 @@ export default function MembersPage() {
 
   const counts = useMemo(
     () => ({
-      todos: source.length,
-      ativo: source.filter((m: any) => getEffectiveStatus(m) === "ativo").length,
-      vencido: source.filter((m: any) => getEffectiveStatus(m) === "vencido").length,
-      desistentes: isArchivedTab && archivedRaw ? archivedRaw.length : archivedCount ?? 0,
+      todos: showDemo ? source.length : serverCounts?.todos ?? source.length,
+      ativo: showDemo ? source.filter((m: any) => getEffectiveStatus(m) === "ativo").length : serverCounts?.ativo ?? 0,
+      vencido: showDemo ? source.filter((m: any) => getEffectiveStatus(m) === "vencido").length : serverCounts?.vencido ?? 0,
+      desistentes: archivedCount ?? 0,
     }),
-    [source, isArchivedTab, archivedRaw, archivedCount]
+    [source, showDemo, serverCounts, isArchivedTab, archivedRaw, archivedCount]
   );
 
   const filteredArchived = useMemo(() => {
@@ -220,7 +254,7 @@ export default function MembersPage() {
           </div>
         )}
 
-        {!isLoading && counts.todos === 0 && !archivedCount && !isArchivedTab ? (
+        {!isLoading && (showDemo ? false : serverCounts?.todos === 0) && !archivedCount && !isArchivedTab && !needsAll ? (
           <div className="ap-empty">
             <div className="ap-empty-art" aria-hidden="true" />
             <h2>Sua lista ainda está vazia</h2>
@@ -240,7 +274,7 @@ export default function MembersPage() {
               <div className="ap-filters" data-tour="filters" role="group" aria-label="Filtrar por situação">
                 {FILTERS.map((f) => (
                   <button key={f.key} type="button" aria-pressed={statusFilter === f.key} onClick={() => setStatusFilter(f.key)}>
-                    {f.label} <b>{f.key === "desistentes" ? (archivedCount === null && !archivedRaw ? "" : counts.desistentes) : isLoading ? "" : counts[f.key]}</b>
+                    {f.label} <b>{f.key === "desistentes" ? (archivedCount === null ? "" : counts.desistentes) : !showDemo && !serverCounts ? "" : counts[f.key]}</b>
                   </button>
                 ))}
               </div>
@@ -272,6 +306,16 @@ export default function MembersPage() {
                       <ArchivedMemberCard key={m.id} member={m} userId={user.uid} monthlyFee={monthlyFee} />
                     ))}
                   </ul>
+                  {!searchTerm.trim() && archivedCount !== null && archivedCount > archivedRaw.length && (
+                    <div className="ap-more">
+                      <p className="ap-count-note" aria-live="polite">
+                        Mostrando {archivedRaw.length} de {archivedCount} desistentes.
+                      </p>
+                      <button type="button" className="ap-renew" onClick={() => setVisibleLimit((n) => n + PAGE_SIZE)}>
+                        Ver mais
+                      </button>
+                    </div>
+                  )}
                 </>
               ) : (
                 <div className="ap-empty">
@@ -311,7 +355,18 @@ export default function MembersPage() {
               </div>
             )}
 
-            {!isArchivedTab && !isLoading && filtered.length > 0 && hasFilters && (
+            {!isArchivedTab && !needsAll && !showDemo && !isLoading && rawMembers && counts[statusFilter as "todos"] > rawMembers.length && (
+              <div className="ap-more">
+                <p className="ap-count-note" aria-live="polite">
+                  Mostrando {rawMembers.length} de {counts[statusFilter as "todos"]} alunos.
+                </p>
+                <button type="button" className="ap-renew" onClick={() => setVisibleLimit((n) => n + PAGE_SIZE)}>
+                  Ver mais
+                </button>
+              </div>
+            )}
+
+            {!isArchivedTab && needsAll && !isLoading && filtered.length > 0 && hasFilters && (
               <p className="ap-count-note" aria-live="polite">
                 Mostrando {filtered.length} de {counts.todos} alunos.
               </p>
