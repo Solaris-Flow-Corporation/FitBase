@@ -1818,3 +1818,9 @@
   color: var(--lp-warn);
   background: var(--lp-warn-bg);
 }
+
+/* selo "Arquivado": mesmo formato do "Pago", em tom neutro */
+.lp-stamp--archived {
+  border-color: var(--lp-ink-2);
+  color: var(--lp-ink-2);
+}

@@ -39,6 +39,17 @@ Limites a saber: cada execução tem 60 s e envia cerca de 1 e-mail a cada 0,6 s
    ```
 6. Acompanhe em Project → Schedules → Cron Jobs → *View Logs*. A resposta traz `sent`, `failed`, `deferred` e os motivos de quem foi pulado.
 
+## Arquivamento automático (Desistentes)
+
+A mesma rotina diária arquiva quem está com o plano vencido há mais de 30 dias.
+
+- **23 dias vencido:** o aluno (se tiver e-mail válido e não tiver pedido para parar) recebe "Seu cadastro será arquivado no FitBase da {academia}", com a data.
+- **30 dias vencido (e 7 dias depois do aviso):** o cadastro vai para a aba **Desistentes** e o aluno recebe "Seu cadastro foi arquivado". Sem e-mail, o arquivamento acontece sem aviso.
+- Quem já estava vencido há muito tempo recebe primeiro o aviso e só é arquivado 7 dias depois.
+- Na aba Desistentes o cartão mostra o selo **Arquivado** e os botões Pix e Dinheiro. Registrar o pagamento devolve o aluno à lista principal, em dia.
+- Os arquivados ficam em `users/{uid}/archivedMembers` e não entram nas leituras da lista principal.
+- **Antes da primeira execução real**, rode o teste sem enviar (`?dryRun=1`): a resposta traz `arquivamento.wouldWarn` e `arquivamento.wouldArchive`.
+
 ## Desenvolvimento
 
 - `npm test` roda os testes (precisa de Node 22.6 ou mais novo).
