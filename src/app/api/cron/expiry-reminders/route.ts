@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/server/firebase-admin";
 import { getReminderConfig } from "@/lib/server/reminder-config";
 import { runReminderJob } from "@/lib/server/reminder-job";
+import { runArchiveJob } from "@/lib/server/archive-job";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,11 +31,16 @@ async function handle(req: Request) {
 
   const dryRun = new URL(req.url).searchParams.get("dryRun") === "1";
   try {
+    const started = Date.now();
     const config = dryRun ? undefined : getReminderConfig();
-    const summary = await runReminderJob({ db: getAdminDb(), dryRun, config });
+    const db = getAdminDb();
+    const summary = await runReminderJob({ db, dryRun, config, budgetMs: 25_000 });
+    // Arquivamento (30 dias de vencido): usa o tempo que sobrou desta execução.
+    const arquivamento = await runArchiveJob({ db, dryRun, config, budgetMs: Math.max(5_000, 50_000 - (Date.now() - started)) });
     console.log("[avisos-vencimento]", JSON.stringify({ ...summary, would: undefined, failures: summary.failures.length }));
-    const ok = summary.failed === 0 && summary.deferred === 0;
-    return NextResponse.json(summary, { status: ok ? 200 : 500 });
+    console.log("[arquivamento]", JSON.stringify({ ...arquivamento, failures: arquivamento.failures.length }));
+    const ok = summary.failed === 0 && summary.deferred === 0 && arquivamento.failed === 0 && arquivamento.deferred === 0;
+    return NextResponse.json({ ...summary, arquivamento }, { status: ok ? 200 : 500 });
   } catch (e: any) {
     console.error("[avisos-vencimento] erro", e);
     return NextResponse.json({ error: String(e?.message ?? e).slice(0, 300) }, { status: 500 });

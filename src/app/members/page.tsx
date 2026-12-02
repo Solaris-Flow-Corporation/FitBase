@@ -3,23 +3,25 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { collection, query, orderBy, doc } from "firebase/firestore";
+import { collection, query, orderBy, doc, getCountFromServer } from "firebase/firestore";
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, setDocumentNonBlocking } from "@/firebase";
 import { AppHeader } from "@/components/app/AppHeader";
 import { MembersPageSkeleton } from "@/components/app/Skeletons";
 import { MembersSkeleton } from "@/components/app/MembersSkeleton";
 import { MemberCard } from "@/components/app/MemberCard";
+import { ArchivedMemberCard } from "@/components/app/ArchivedMemberCard";
 import { Tour, type TourStep } from "@/components/tour/Tour";
 import { ImportMembersModal } from "@/components/ImportMembersModal";
 import { NewMemberModal } from "@/components/NewMemberModal";
 import { TermsAcceptanceModal } from "@/components/TermsAcceptanceModal";
 import { demoMembers } from "@/lib/tour-demo";
 import { getEffectiveStatus } from "@/lib/member-utils";
+import { ARCHIVE_COLLECTION, ARCHIVE_AFTER_DAYS } from "@/lib/archive-rules";
 import { normalizeText } from "@/lib/format";
 import "@/components/landing/landing.css";
 import "@/components/app/app.css";
 
-type Filter = "todos" | "ativo" | "vencido";
+type Filter = "todos" | "ativo" | "vencido" | "desistentes";
 
 const TOUR: TourStep[] = [
   {
@@ -44,7 +46,7 @@ const TOUR: TourStep[] = [
   {
     target: '[data-tour="filters"]',
     title: "Filtre por situação",
-    body: "Veja só quem está em dia ou só quem venceu. O número ao lado mostra quantos alunos há em cada grupo.",
+    body: "Veja só quem está em dia ou só quem venceu. Em Desistentes ficam os arquivados, com o plano vencido há mais de 30 dias. O número ao lado mostra quantos alunos há em cada grupo.",
   },
   {
     target: '[data-tour="search"]',
@@ -97,6 +99,26 @@ export default function MembersPage() {
     return doc(db, "users", user.uid);
   }, [user, db]);
 
+  // Desistentes (arquivados): só são lidos quando a aba está aberta; o número da aba vem de uma contagem barata.
+  const isArchivedTab = statusFilter === "desistentes";
+  const archivedQuery = useMemoFirebase(() => {
+    if (!user || !db || !isArchivedTab) return null;
+    return query(collection(db, "users", user.uid, ARCHIVE_COLLECTION), orderBy("name", "asc"));
+  }, [user, db, isArchivedTab]);
+  const { data: archivedRaw, isLoading: isArchivedLoading } = useCollection(archivedQuery);
+  const [archivedCount, setArchivedCount] = useState<number | null>(null);
+  const archivedLen = archivedRaw?.length;
+  useEffect(() => {
+    if (!user || !db) return;
+    let cancelled = false;
+    getCountFromServer(collection(db, "users", user.uid, ARCHIVE_COLLECTION))
+      .then((snap) => !cancelled && setArchivedCount(snap.data().count))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user, db, archivedLen, isArchivedTab]);
+
   const { data: rawMembers, isLoading } = useCollection(membersQuery);
   const { data: userDoc, isLoading: isUserDocLoading } = useDoc(userRef);
 
@@ -116,13 +138,24 @@ export default function MembersPage() {
       todos: source.length,
       ativo: source.filter((m: any) => getEffectiveStatus(m) === "ativo").length,
       vencido: source.filter((m: any) => getEffectiveStatus(m) === "vencido").length,
+      desistentes: isArchivedTab && archivedRaw ? archivedRaw.length : archivedCount ?? 0,
     }),
-    [source]
+    [source, isArchivedTab, archivedRaw, archivedCount]
   );
+
+  const filteredArchived = useMemo(() => {
+    const q = normalizeText(searchTerm.trim());
+    const digits = searchTerm.replace(/\D/g, "");
+    return (archivedRaw ?? []).filter(
+      (m: any) =>
+        !q || normalizeText(m.name || "").includes(q) || (digits.length > 0 && (m.phone || "").replace(/\D/g, "").includes(digits))
+    );
+  }, [archivedRaw, searchTerm]);
 
   const filtered = useMemo(() => {
     const q = normalizeText(searchTerm.trim());
     const digits = searchTerm.replace(/\D/g, "");
+    if (statusFilter === "desistentes") return [];
     return source.map((m: any) => ({ ...m, status: getEffectiveStatus(m) })).filter((m: any) => {
       const matchesSearch =
         !q ||
@@ -151,6 +184,7 @@ export default function MembersPage() {
     { key: "todos", label: "Todos" },
     { key: "ativo", label: "Ativos" },
     { key: "vencido", label: "Vencidos" },
+    { key: "desistentes", label: "Desistentes" },
   ];
 
   return (
@@ -186,7 +220,7 @@ export default function MembersPage() {
           </div>
         )}
 
-        {!isLoading && counts.todos === 0 ? (
+        {!isLoading && counts.todos === 0 && !archivedCount && !isArchivedTab ? (
           <div className="ap-empty">
             <div className="ap-empty-art" aria-hidden="true" />
             <h2>Sua lista ainda está vazia</h2>
@@ -206,7 +240,7 @@ export default function MembersPage() {
               <div className="ap-filters" data-tour="filters" role="group" aria-label="Filtrar por situação">
                 {FILTERS.map((f) => (
                   <button key={f.key} type="button" aria-pressed={statusFilter === f.key} onClick={() => setStatusFilter(f.key)}>
-                    {f.label} <b>{isLoading ? "" : counts[f.key]}</b>
+                    {f.label} <b>{f.key === "desistentes" ? (archivedCount === null && !archivedRaw ? "" : counts.desistentes) : isLoading ? "" : counts[f.key]}</b>
                   </button>
                 ))}
               </div>
@@ -225,7 +259,31 @@ export default function MembersPage() {
               </div>
             </div>
 
-            {isLoading ? (
+            {isArchivedTab ? (
+              archivedRaw === null || isArchivedLoading ? (
+                <MembersSkeleton />
+              ) : filteredArchived.length > 0 ? (
+                <>
+                  <p className="ap-count-note">
+                    Alunos com o plano vencido há mais de {ARCHIVE_AFTER_DAYS} dias ficam aqui. Quando você registra um pagamento, o aluno volta para a lista de alunos.
+                  </p>
+                  <ul className="ap-list">
+                    {filteredArchived.map((m: any) => (
+                      <ArchivedMemberCard key={m.id} member={m} userId={user.uid} monthlyFee={monthlyFee} />
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <div className="ap-empty">
+                  <h2>{searchTerm.trim() ? "Nenhum desistente encontrado" : "Nenhum desistente"}</h2>
+                  <p>
+                    {searchTerm.trim()
+                      ? "Confira a grafia da busca."
+                      : `Quem ficar mais de ${ARCHIVE_AFTER_DAYS} dias com o plano vencido aparece aqui, arquivado automaticamente.`}
+                  </p>
+                </div>
+              )
+            ) : isLoading ? (
               <MembersSkeleton />
             ) : filtered.length > 0 ? (
               <ul
@@ -253,7 +311,7 @@ export default function MembersPage() {
               </div>
             )}
 
-            {!isLoading && filtered.length > 0 && hasFilters && (
+            {!isArchivedTab && !isLoading && filtered.length > 0 && hasFilters && (
               <p className="ap-count-note" aria-live="polite">
                 Mostrando {filtered.length} de {counts.todos} alunos.
               </p>

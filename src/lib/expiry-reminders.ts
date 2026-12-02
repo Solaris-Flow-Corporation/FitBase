@@ -12,8 +12,14 @@ export type ReminderKind = "d7" | "d3" | "d0";
 /** Quantos dias antes do vencimento cada aviso sai. */
 export const REMINDER_DAYS: Record<ReminderKind, number> = { d7: 7, d3: 3, d0: 0 };
 
+/** Avisos do arquivamento: a7 = "será arquivado em 7 dias", a0 = "foi arquivado". */
+export type ArchiveKind = "a7" | "a0";
+
+/** Qualquer marca de aviso gravada no aluno. */
+export type StateKey = ReminderKind | ArchiveKind;
+
 /** Avisos já enviados para um vencimento. Gravado no aluno em `emailReminders`. */
-export type ReminderState = { forExpiry?: string; d7?: string; d3?: string; d0?: string };
+export type ReminderState = { forExpiry?: string; d7?: string; d3?: string; d0?: string; a7?: string; a0?: string };
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
@@ -28,7 +34,7 @@ export function localDateKey(date: Date, tz: string = REMINDER_TZ): string {
 }
 
 /** "aaaa-mm-dd" -> número de dias desde 1970 (para subtrair datas de calendário). */
-function dayNumber(key: string): number {
+export function dayNumber(key: string): number {
   const [y, m, d] = key.split("-").map(Number);
   return Math.round(Date.UTC(y, m - 1, d) / 86400000);
 }
@@ -61,12 +67,12 @@ export function expiryQueryWindow(now: Date): { startISO: string; endISO: string
 }
 
 /** O aviso `kind` já foi enviado para ESTE vencimento? Renovou (vencimento novo)? Então não conta. */
-export function alreadySent(state: ReminderState | null | undefined, expiryDate: string, kind: ReminderKind): boolean {
+export function alreadySent(state: ReminderState | null | undefined, expiryDate: string, kind: StateKey): boolean {
   return !!state && state.forExpiry === expiryDate && !!state[kind];
 }
 
 /** Estado depois de marcar `kind` como enviado. Com vencimento diferente do gravado, recomeça do zero. */
-export function markSent(state: ReminderState | null | undefined, expiryDate: string, kind: ReminderKind, whenISO: string): ReminderState {
+export function markSent(state: ReminderState | null | undefined, expiryDate: string, kind: StateKey, whenISO: string): ReminderState {
   const base: ReminderState = state && state.forExpiry === expiryDate ? { ...state } : { forExpiry: expiryDate };
   base[kind] = whenISO;
   return base;
@@ -101,4 +107,9 @@ export function decideReminder(member: MemberForReminder, now: Date, tz: string 
   const expiryDate = member.expiryDate as string;
   if (alreadySent(member.emailReminders, expiryDate, kind)) return { send: false, reason: "ja-enviado" };
   return { send: true, kind, days, email: raw.toLowerCase(), expiryDate, expiryDay: localDateKey(new Date(expiryDate), tz) };
+}
+
+/** "aaaa-mm-dd" + n dias, em dias de calendário (sem depender do fuso da máquina). */
+export function addDaysToKey(key: string, n: number): string {
+  return new Date((dayNumber(key) + n) * 86400000).toISOString().slice(0, 10);
 }
