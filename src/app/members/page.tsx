@@ -16,6 +16,7 @@ import { NewMemberModal } from "@/components/NewMemberModal";
 import { TermsAcceptanceModal } from "@/components/TermsAcceptanceModal";
 import { demoMembers } from "@/lib/tour-demo";
 import { getEffectiveStatus } from "@/lib/member-utils";
+import { saveLastSummary } from "@/lib/last-summary";
 import { ARCHIVE_COLLECTION, ARCHIVE_AFTER_DAYS } from "@/lib/archive-rules";
 import { normalizeText } from "@/lib/format";
 import "@/components/landing/landing.css";
@@ -155,6 +156,11 @@ export default function MembersPage() {
     };
   }, [user, db, rawMembers]);
   const { data: userDoc, isLoading: isUserDocLoading } = useDoc(userRef);
+
+  // Guarda neste navegador o resumo (sem valores em dinheiro) para a tela de login mostrar na próxima vez.
+  useEffect(() => {
+    if (serverCounts && userDoc) saveLastSummary({ gym: userDoc.gymName || "", total: serverCounts.todos, active: Math.min(serverCounts.ativo, serverCounts.todos) });
+  }, [serverCounts, userDoc?.gymName]);
 
   // O status gravado só reflete a última renovação; o status real vem da data de vencimento.
   const members = useMemo(
