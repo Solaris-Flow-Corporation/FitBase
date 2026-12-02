@@ -1,6 +1,6 @@
 import { getEffectiveStatus, getPlanMonths } from "@/lib/member-utils";
 
-export type RecurringMember = { id: string; status?: string; expiryDate?: string | null; plan?: string };
+export type RecurringMember = { id: string; status?: string; expiryDate?: string | null; plan?: string; lastPaymentAmount?: number | string };
 export type RecurringPayment = { memberId?: string; status?: string; amount?: number | string; paidAt?: string; dueDate?: string };
 
 export type Recurring = {
@@ -48,8 +48,9 @@ export function computeRecurring(
   let active = 0;
   let overdue = 0;
   for (const m of members ?? []) {
-    const p = last.get(m.id);
-    const monthly = p ? num(p.amount) / getPlanMonths(m.plan) : num(monthlyFee);
+    // O valor do último pagamento fica guardado no aluno; sem ele, vale o último pagamento lido, e por fim a mensalidade.
+    const paid = num(m.lastPaymentAmount) > 0 ? num(m.lastPaymentAmount) : last.has(m.id) ? num(last.get(m.id)!.amount) : 0;
+    const monthly = paid > 0 ? paid / getPlanMonths(m.plan) : num(monthlyFee);
     if (getEffectiveStatus(m, now) === "ativo") {
       active++;
       mrr += monthly;

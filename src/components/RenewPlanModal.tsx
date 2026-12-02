@@ -93,6 +93,7 @@ export function RenewPlanModal({ isOpen, onClose, member, defaultAmount = 0 }: R
         expiryDate: expiry.toISOString(),
         lastPaymentMethod: 'pix',
         lastPaidAt: new Date().toISOString(),
+        lastPaymentAmount: paymentAmount,
         updatedAt: serverTimestamp()
       });
 

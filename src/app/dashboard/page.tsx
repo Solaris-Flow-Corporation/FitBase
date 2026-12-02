@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { collection, query, orderBy, doc, serverTimestamp } from "firebase/firestore";
+import { collection, query, orderBy, where, doc, serverTimestamp } from "firebase/firestore";
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from "@/firebase";
 import { setDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { useToast } from "@/hooks/use-toast";
@@ -63,7 +63,7 @@ const TOUR: TourStep[] = [
   {
     target: '[data-tour="payments"]',
     title: "Últimos pagamentos",
-    body: "Os pagamentos mais recentes, com a data e o valor. Use Ver todos para abrir a lista completa.",
+    body: "Os pagamentos mais recentes do mês, com a data e o valor. Use Ver todos do mês para abrir a lista completa.",
   },
   {
     target: '[data-tour="nav"]',
@@ -92,10 +92,13 @@ export default function DashboardPage() {
     () => (user && db ? collection(db, "users", user.uid, "members") : null),
     [user, db]
   );
-  const paymentsQuery = useMemoFirebase(
-    () => (user && db ? query(collection(db, "users", user.uid, "payments"), orderBy("dueDate", "desc")) : null),
-    [user, db]
-  );
+  // Só os pagamentos do mês: o caixa e a lista de últimos pagamentos não precisam do histórico inteiro.
+  const paymentsQuery = useMemoFirebase(() => {
+    if (!user || !db) return null;
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    return query(collection(db, "users", user.uid, "payments"), where("dueDate", ">=", monthStart), orderBy("dueDate", "desc"));
+  }, [user, db]);
   const userRef = useMemoFirebase(() => (user && db ? doc(db, "users", user.uid) : null), [user, db]);
 
   const { data: members, isLoading: isMembersLoading, error: membersError } = useCollection(membersQuery);
@@ -186,7 +189,7 @@ export default function DashboardPage() {
           <section className="lp-card" aria-labelledby="dash-pay" data-tour="payments">
             <h2 className="ap-dash-h" id="dash-pay">Últimos pagamentos</h2>
             {list.length === 0 ? (
-              <p className="ap-dash-note">Nenhum pagamento ainda. Registre o primeiro pelo cartão do aluno.</p>
+              <p className="ap-dash-note">Nenhum pagamento neste mês. Registre pelo cartão do aluno.</p>
             ) : (
               <ul className="ap-pay-list">
                 {list.map((p) => {
@@ -210,7 +213,7 @@ export default function DashboardPage() {
             )}
             {all.length > 6 && (
               <button type="button" className="lp-link-btn" onClick={() => setShowAll((v) => !v)}>
-                {showAll ? "Mostrar menos" : "Ver todos"}
+                {showAll ? "Mostrar menos" : "Ver todos do mês"}
               </button>
             )}
           </section>
