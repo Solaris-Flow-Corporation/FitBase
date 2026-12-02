@@ -1832,3 +1832,27 @@
   gap: 8px;
   margin-top: 8px;
 }
+
+.ap-card-delete {
+  margin-top: 10px;
+  align-self: center;
+  border: 0;
+  background: transparent;
+  color: var(--lp-bad);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 6px 8px;
+}
+
+.ap-card-delete:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ap-modal-danger {
+  background: var(--lp-bad);
+  color: #fff;
+}
