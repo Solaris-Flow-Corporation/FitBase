@@ -7,7 +7,7 @@ import { ARCHIVE_ONLY_FIELDS } from "./archive-rules.ts";
  */
 export function buildRestoredMember(
   archived: Record<string, unknown>,
-  renewal: { joinedAt: Date; expiry: Date; method: string; paidAt: Date }
+  renewal: { joinedAt: Date; expiry: Date; method: string; paidAt: Date; amount?: number }
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...archived };
   delete out.id;
@@ -19,5 +19,6 @@ export function buildRestoredMember(
     expiryDate: renewal.expiry.toISOString(),
     lastPaymentMethod: renewal.method,
     lastPaidAt: renewal.paidAt.toISOString(),
+    ...(renewal.amount !== undefined ? { lastPaymentAmount: renewal.amount } : {}),
   };
 }

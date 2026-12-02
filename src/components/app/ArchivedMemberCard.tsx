@@ -70,7 +70,7 @@ export function ArchivedMemberCard({ member, userId, monthlyFee }: Props) {
         type: "renovacao",
       });
       batch.set(doc(db, "users", userId, "members", member.id), {
-        ...buildRestoredMember(member, { joinedAt, expiry, method, paidAt: now }),
+        ...buildRestoredMember(member, { joinedAt, expiry, method, paidAt: now, amount: price }),
         updatedAt: serverTimestamp(),
       });
       batch.delete(doc(db, "users", userId, ARCHIVE_COLLECTION, member.id));

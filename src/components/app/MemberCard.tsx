@@ -97,6 +97,7 @@ export function MemberCard({ member, userId, monthlyFee, gymName }: Props) {
         // Guardado no aluno para o selo "Pago" continuar aparecendo depois de recarregar a página.
         lastPaymentMethod: method,
         lastPaidAt: now.toISOString(),
+        lastPaymentAmount: price,
         updatedAt: serverTimestamp(),
       });
       await batch.commit();
