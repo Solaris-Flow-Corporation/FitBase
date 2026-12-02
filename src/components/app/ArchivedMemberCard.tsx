@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { collection, doc, serverTimestamp, writeBatch } from "firebase/firestore";
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import { collection, doc, getDocs, query, serverTimestamp, where, writeBatch } from "firebase/firestore";
 import { useFirestore } from "@/firebase";
 import { useToast } from "@/hooks/use-toast";
+import "@/components/landing/landing.css";
 import { WhatsAppIcon } from "@/components/app/MemberCard";
 import { ARCHIVE_COLLECTION } from "@/lib/archive-rules";
 import { buildRestoredMember } from "@/lib/archive-restore";
@@ -26,6 +28,8 @@ export function ArchivedMemberCard({ member, userId, monthlyFee }: Props) {
   const db = useFirestore();
   const { toast } = useToast();
   const [busy, setBusy] = useState<Method | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const hasFee = monthlyFee > 0;
   const price = getPlanPrice(member.plan, monthlyFee);
@@ -87,6 +91,29 @@ export function ArchivedMemberCard({ member, userId, monthlyFee }: Props) {
     }
   };
 
+  // Exclusão definitiva (LGPD): apaga o cadastro e tira o nome dos pagamentos antigos, que seguem nos totais.
+  const remove = async () => {
+    if (deleting || !db) return;
+    setDeleting(true);
+    try {
+      const paid = await getDocs(query(collection(db, "users", userId, "payments"), where("memberId", "==", member.id)));
+      const docs = paid.docs;
+      // Lotes de até 400 operações; o cadastro só sai no último, depois de os pagamentos ficarem sem nome.
+      for (let i = 0; i < docs.length || i === 0; i += 400) {
+        const batch = writeBatch(db);
+        const chunk = docs.slice(i, i + 400);
+        chunk.forEach((d) => batch.update(d.ref, { memberName: "Aluno excluído" }));
+        if (i + 400 >= docs.length) batch.delete(doc(db, "users", userId, ARCHIVE_COLLECTION, member.id));
+        await batch.commit();
+      }
+      toast({ title: "Cadastro excluído", description: `Os dados de ${member.name} foram apagados.` });
+    } catch (error) {
+      console.error("Erro ao excluir desistente:", error);
+      toast({ variant: "destructive", title: "Cadastro não excluído", description: "Confira a conexão e tente de novo." });
+      setDeleting(false);
+    }
+  };
+
   return (
     <li className="lp-mini lp-pay ap-card">
       <div className="lp-pay-row ap-card-head">
@@ -130,6 +157,39 @@ export function ArchivedMemberCard({ member, userId, monthlyFee }: Props) {
           </button>
         ))}
       </div>
+
+      <AlertDialog.Root open={confirmOpen} onOpenChange={(o) => !deleting && setConfirmOpen(o)}>
+        <AlertDialog.Trigger asChild>
+          <button type="button" className="ap-card-delete" disabled={!!busy || deleting}>
+            Excluir cadastro
+          </button>
+        </AlertDialog.Trigger>
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="ap-overlay" />
+          <AlertDialog.Content className="lp ap-modal">
+            <AlertDialog.Title className="ap-modal-title">Excluir {(member.name || "aluno").split(" ")[0]} para sempre?</AlertDialog.Title>
+            <AlertDialog.Description className="ap-modal-sub">
+              Nome, telefone e e-mail serão apagados e não dá para desfazer. Os pagamentos já registrados continuam nos totais do Painel, sem o nome do aluno.
+            </AlertDialog.Description>
+            <div className="ap-modal-actions">
+              <AlertDialog.Cancel className="ap-modal-cancel" disabled={deleting}>
+                Cancelar
+              </AlertDialog.Cancel>
+              <button
+                type="button"
+                className="lp-btn ap-modal-submit ap-modal-danger"
+                disabled={deleting}
+                onClick={(e) => {
+                  e.preventDefault();
+                  remove();
+                }}
+              >
+                {deleting ? "Excluindo" : "Excluir definitivamente"}
+              </button>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
     </li>
   );
 }
